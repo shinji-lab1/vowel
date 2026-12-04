@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>英語母音チェッカー</title>
+<title>母音チェッカー</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Spectral:wght@500&display=swap" rel="stylesheet">
 <style>
@@ -26,11 +26,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 </head>
 <body>
 <style>
-header.band{padding-bottom:8px}h1{font-size:clamp(32px,6vw,46px)}header p{margin:8px 0 0;max-width:62ch}
+header.band{padding-bottom:8px}.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;background:transparent}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}h1{font-size:clamp(32px,6vw,46px)}header p{margin:8px 0 0;max-width:62ch}
 </style>
 <header class="band"><div class="wrap">
-<h1>英語母音チェッカー</h1>
-<p class="mute">母音を発音して、その響き（フォルマント F1・F2）が米国英語の平均値にどれだけ近いかを測ります。</p>
+<h1>母音チェッカー</h1>
+<p class="mute">母音を発音して、その響き（フォルマント F1・F2）が<span id="lead">米国英語の平均値</span>にどれだけ近いかを測ります。</p>
+<div class="seg" id="setSeg" role="group" aria-label="言語" style="margin-top:14px"><button data-s="en">英語</button><button data-s="ja">日本語</button></div>
 </div></header>
 
 <style>
@@ -99,7 +100,7 @@ details p,details li{max-width:70ch}
 </style>
 <section class="band" style="padding-top:0"><div class="wrap">
 <details id="calBox"><summary>声道の長さ補正（任意・おすすめ）</summary>
-<p class="small">人によって声道の長さが違うので、フォルマントの絶対値は人ごとにずれます。日本語の「イー」と「アー」を1回ずつ測ると、目標値をあなたの声に合わせて伸縮します。</p>
+<p class="small">人によって声道の長さが違うので、フォルマントの絶対値は人ごとにずれます。日本語の「イー」と「アー」を1回ずつ測ると、目標値をあなたの声に合わせて伸縮します（英語・日本語で共通）。日本語モードでは、補正に使った「イ」「ア」は自分の声が基準になるので、ほぼ満点になります。「う・え・お」の判定に使ってください。</p>
 <div class="calrow"><button id="calI">「イー」を測る</button><button id="calA">「アー」を測る</button><button id="calReset">補正を消す</button></div>
 <div class="meter" style="max-width:420px"><i id="calLvl"></i></div>
 <p class="small" id="calStatus" style="min-height:1.5em;margin:8px 0 4px">ボタンを押したら、すぐに「イー」（または「アー」）と1秒ほど伸ばして発音してください。</p>
@@ -110,13 +111,13 @@ details p,details li{max-width:70ch}
 <li><strong>録音ファイル</strong>：iPhoneの「ボイスメモ」で母音を1〜2秒録音 →「共有」→「"ファイル"に保存」→ このページで「録音ファイル」を選んで読み込みます。動画（カメラ）で撮ったファイルも試せます。</li>
 <li><strong>マイク</strong>：このHTMLを自分のHTTPSサイト（GitHub Pagesなど）に置いてSafariで開くと、ボタン1つで2秒録音できます。Claudeの共有ページ上ではマイクが許可されないため、ファイル読み込みを使ってください。</li>
 <li>静かな場所で、口から20〜30cm離して、一定の高さ・大きさで伸ばすと安定します。</li>
-<li>単語（heed, hid…）で発音しても、声が出ている区間の中央部分だけを解析します。</li>
+<li id="wordTip"></li>
 </ul></details>
 <details><summary>しくみと限界</summary>
 <ul class="small">
 <li>音声を約12kHzに落とし、30msの窓で10msごとに線形予測（LPC）で声道の共鳴（F1, F2, F3）を推定し、中央値をとります。</li>
-<li>目標値は Peterson &amp; Barney (1952) の米国英語話者平均です。英国英語では ɑ・ɔ・ʌ などの位置が異なります。</li>
-<li>点数は聴覚尺度 Bark での目標との距離（ɝ では F3 も加味）から算出した目安です。距離 0.5 Bark で約86点、1.0で約54点。</li>
+<li id="srcNote"></li>
+<li>点数は聴覚尺度 Bark での目標との距離（英語ではF3も少し加味）から算出した目安です。距離 0.5 Bark で約86点、1.0で約54点。</li>
 <li>高い声・息漏れ・雑音ではフォルマント推定が誤ることがあります。結果が明らかにおかしいときは録り直してください。</li>
 </ul>
 <button id="clearHist">履歴を消す</button></details>
@@ -151,31 +152,42 @@ return{analyze,bark}})();
 </script>
 <script>
 (()=>{
-const V=[
-{ipa:'i',w:'heed',ex:'see, beat',m:[270,2290,3010],f:[310,2790,3310],hint:'日本語の「イー」より唇を横に引き、舌を高く前へ。'},
-{ipa:'ɪ',w:'hid',ex:'sit, bit',m:[390,1990,2550],f:[430,2480,3070],hint:'「イ」と「エ」の中間。力を抜いて短めに。'},
-{ipa:'ɛ',w:'head',ex:'bed, get',m:[530,1840,2480],f:[610,2330,2990],hint:'日本語の「エ」に近い。'},
-{ipa:'æ',w:'had',ex:'cat, bad',m:[660,1720,2410],f:[860,2050,2850],hint:'「エ」の舌の位置のまま顎を大きく下げて「ア」。'},
-{ipa:'ɑ',w:'hod',ex:'father, hot',m:[730,1090,2440],f:[850,1220,2810],hint:'口を縦に大きく開け、舌を奥・低くした「アー」。'},
-{ipa:'ɔ',w:'hawed',ex:'law, thought',m:[570,840,2410],f:[590,920,2710],hint:'唇を軽く丸め、喉の奥で「オー」。米国では ɑ と区別しない話者も多い。',rd:1},
-{ipa:'ʊ',w:'hood',ex:'book, put',m:[440,1020,2240],f:[470,1160,2680],hint:'力を抜いた短い「ウ」。唇は軽く丸める。',rd:1},
-{ipa:'u',w:"who'd",ex:'food, blue',m:[300,870,2240],f:[370,950,2670],hint:'唇を強く丸めて突き出す「ウー」。日本語の「ウ」より奥・丸く。',rd:1},
-{ipa:'ʌ',w:'hud',ex:'cup, but',m:[640,1190,2390],f:[760,1400,2780],hint:'口を軽く開けた、短くあいまいな「ア」。'},
-{ipa:'ɝ',w:'heard',ex:'bird, word',m:[490,1350,1690],f:[500,1640,1960],hint:'舌先を少し反らす（または舌を盛り上げる）r色の「アー」。F3が下がるのが鍵。'}];
+const EN=[
+{ipa:'i',lab:'i',w:'heed',ex:'see, beat',m:[270,2290,3010],f:[310,2790,3310],hint:'日本語の「イー」より唇を横に引き、舌を高く前へ。'},
+{ipa:'ɪ',lab:'ɪ',w:'hid',ex:'sit, bit',m:[390,1990,2550],f:[430,2480,3070],hint:'「イ」と「エ」の中間。力を抜いて短めに。'},
+{ipa:'ɛ',lab:'ɛ',w:'head',ex:'bed, get',m:[530,1840,2480],f:[610,2330,2990],hint:'日本語の「エ」に近い。'},
+{ipa:'æ',lab:'æ',w:'had',ex:'cat, bad',m:[660,1720,2410],f:[860,2050,2850],hint:'「エ」の舌の位置のまま顎を大きく下げて「ア」。'},
+{ipa:'ɑ',lab:'ɑ',w:'hod',ex:'father, hot',m:[730,1090,2440],f:[850,1220,2810],hint:'口を縦に大きく開け、舌を奥・低くした「アー」。'},
+{ipa:'ɔ',lab:'ɔ',w:'hawed',ex:'law, thought',m:[570,840,2410],f:[590,920,2710],hint:'唇を軽く丸め、喉の奥で「オー」。米国では ɑ と区別しない話者も多い。',rd:1},
+{ipa:'ʊ',lab:'ʊ',w:'hood',ex:'book, put',m:[440,1020,2240],f:[470,1160,2680],hint:'力を抜いた短い「ウ」。唇は軽く丸める。',rd:1},
+{ipa:'u',lab:'u',w:"who'd",ex:'food, blue',m:[300,870,2240],f:[370,950,2670],hint:'唇を強く丸めて突き出す「ウー」。日本語の「ウ」より奥・丸く。',rd:1},
+{ipa:'ʌ',lab:'ʌ',w:'hud',ex:'cup, but',m:[640,1190,2390],f:[760,1400,2780],hint:'口を軽く開けた、短くあいまいな「ア」。'},
+{ipa:'ɝ',lab:'ɝ',w:'heard',ex:'bird, word',m:[490,1350,1690],f:[500,1640,1960],hint:'舌先を少し反らす（または舌を盛り上げる）r色の「アー」。F3が下がるのが鍵。'}];
+const JA=[
+{ipa:'a',lab:'あ',w:'アー',ex:'朝、山',say:'あー。あさ',m:[744,1237,NaN],f:[889,1474,NaN],hint:'口を自然に縦に開けた「アー」。英語の ɑ より舌はやや前寄り。'},
+{ipa:'i',lab:'い',w:'イー',ex:'石、池',say:'いー。いし',m:[306,2293,NaN],f:[355,2794,NaN],hint:'唇を軽く横に引き、舌の前の方を高く上げた「イー」。'},
+{ipa:'ɯ',lab:'う',w:'ウー',ex:'海、牛',say:'うー。うみ',m:[352,1442,NaN],f:[459,1653,NaN],hint:'唇は軽くすぼめる程度で、突き出さない「ウー」。英語の u より舌が前寄りでF2が高いのが特徴。'},
+{ipa:'e',lab:'え',w:'エー',ex:'駅、絵',say:'えー。えき',m:[460,2043,NaN],f:[555,2378,NaN],hint:'「イ」より顎を少し下げた「エー」。'},
+{ipa:'o',lab:'お',w:'オー',ex:'音、帯',say:'おー。おと',m:[455,813,NaN],f:[535,996,NaN],hint:'唇を丸めて、舌を奥に引いた「オー」。',rd:1}];
+const SETS={en:{V:EN,iI:0,aI:4,lang:'en-US',lead:'米国英語の平均値',src:'目標値は Peterson & Barney (1952) の米国英語話者平均です。英国英語では ɑ・ɔ・ʌ などの位置が異なります。'},
+ja:{V:JA,iI:1,aI:0,lang:'ja-JP',lead:'東京方言話者の平均値',src:'目標値は Yazawa & Kondo (2019, 早稲田大学) の東京方言話者による長母音（アー・イー…）の平均です。F3の基準値はないため、F1・F2だけで判定します。方言によって「う」「え」の位置は変わります。'}};
 const $=id=>document.getElementById(id),B=DSP.bark;
-let st={t:0,voice:'m',mode:null,cal:{},hist:{}};
-try{const s=JSON.parse(localStorage.getItem('vowelchk1')||'null');if(s)st=Object.assign(st,s)}catch(e){}
+let st={set:'en',ti:{en:0,ja:0},voice:'m',mode:null,cal:{},hist:{}};
+try{const s=JSON.parse(localStorage.getItem('vowelchk1')||'null');if(s){st=Object.assign(st,s);if(typeof s.t==='number'&&!s.ti)st.ti={en:s.t,ja:0};delete st.t;if(!st.ti)st.ti={en:0,ja:0}}}catch(e){}
 const save=()=>{try{localStorage.setItem('vowelchk1',JSON.stringify(st))}catch(e){}};
+const S=()=>SETS[st.set],VV=()=>S().V,T=()=>st.ti[st.set]||0,cur=()=>VV()[T()],hk=v=>(st.set==='en'?'':'ja:')+v.ipa;
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 if(!st.mode)st.mode=(inFrame||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)?'file':'mic';
-let last=null,ctx=null;
+let last=null,ctx=null,hitCap=false;
 const getCtx=()=>{if(!ctx){const C=window.AudioContext||window.webkitAudioContext;ctx=new C()}try{ctx.resume()}catch(e){}return ctx};
-const K=()=>{const c=st.cal[st.voice]||{};return[c.k1||1,c.k2||1,c.k3||1]};
+const clamp=k=>Math.min(1.3,Math.max(0.8,k));
+function K(){const c=st.cal[st.voice];hitCap=false;if(!c||(!c.i&&!c.a))return[1,1,1];const s=S(),ri=s.V[s.iI][st.voice],ra=s.V[s.aI][st.voice],cl=k=>{const r=clamp(k);if(Math.abs(r-k)>1e-9)hitCap=true;return r},k1=[];if(c.i)k1.push(c.i.f1/ri[0]);if(c.a)k1.push(c.a.f1/ra[0]);const a=cl(k1.reduce((p,q)=>p+q,0)/k1.length);let b=1,d=1;if(c.i){b=cl(c.i.f2/ri[1]);d=(c.i.f3==null||isNaN(c.i.f3)||isNaN(ri[2]))?b:cl(c.i.f3/ri[2])}return[a,b,d]}
 const ref=v=>{const k=K(),b=v[st.voice];return[b[0]*k[0],b[1]*k[1],b[2]*k[2]]};
-function dist(m,r){const d1=B(m.f1)-B(r[0]),d2=B(m.f2)-B(r[1]),d3=isNaN(m.f3)?0:B(m.f3)-B(r[2]);return{d:Math.sqrt(d1*d1+d2*d2+0.25*d3*d3),d1,d2,d3}}
+function dist(m,r){const d1=B(m.f1)-B(r[0]),d2=B(m.f2)-B(r[1]),d3=(isNaN(m.f3)||isNaN(r[2]))?0:B(m.f3)-B(r[2]);return{d:Math.sqrt(d1*d1+d2*d2+0.25*d3*d3),d1,d2,d3}}
 const scoreOf=d=>Math.round(100*Math.exp(-d*d/(2*0.81)));
-function renderChips(){$('chips').innerHTML=V.map((v,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===st.t}"><b>${v.ipa}</b><span>${v.w}</span></button>`).join('');const v=V[st.t];$('tIpa').textContent=v.ipa;$('tWords').textContent=`${v.w}  ·  ${v.ex}`;$('tHint').textContent=v.hint}
-function renderSegs(){for(const b of $('modeSeg').children)b.setAttribute('aria-pressed',b.dataset.m===st.mode);for(const b of $('voiceSeg').children)b.setAttribute('aria-pressed',b.dataset.v===st.voice);$('go').textContent=st.mode==='mic'?'● 録音する（2秒）':'録音ファイルを選んで判定';const c=st.cal[st.voice];$('calInfo').textContent=c?`補正中（${st.voice==='m'?'男性':'女性'}基準）：イー ${c.i?'✓':'未'}　アー ${c.a?'✓':'未'}　→ 目標値を F1×${(c.k1||1).toFixed(2)}　F2×${(c.k2||1).toFixed(2)}　F3×${(c.k3||1).toFixed(2)} に調整`:'補正なし（平均的な声道長で判定）';$('calBadge').textContent=c?'補正あり':'補正なし';$('calBadge').dataset.on=c?1:0}
+const nm=v=>st.set==='en'?`/${v.ipa}/`:`「${v.lab}」`;
+function renderChips(){$('chips').innerHTML=VV().map((v,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===T()}"><b>${v.lab}</b><span>${st.set==='en'?v.w:'/'+v.ipa+'/'}</span></button>`).join('');const v=cur();$('tIpa').textContent=v.lab;$('tWords').textContent=`${v.w}  ·  ${v.ex}`;$('tHint').textContent=v.hint;$('lead').textContent=S().lead;$('srcNote').textContent=S().src;for(const b of $('setSeg').children)b.setAttribute('aria-pressed',b.dataset.s===st.set);$('wordTip').textContent=st.set==='en'?'単語（heed, hid…）で発音しても、声の区間の中央部分だけを解析します。':'「朝」「石」のような単語でも測れますが、母音だけを伸ばすほうが安定します。'}
+function renderSegs(){for(const b of $('modeSeg').children)b.setAttribute('aria-pressed',b.dataset.m===st.mode);for(const b of $('voiceSeg').children)b.setAttribute('aria-pressed',b.dataset.v===st.voice);$('go').textContent=st.mode==='mic'?'● 録音する（2秒）':'録音ファイルを選んで判定';const c=st.cal[st.voice],on=c&&(c.i||c.a),k=K();$('calInfo').textContent=on?`補正中（${st.voice==='m'?'男性':'女性'}基準）：イー ${c.i?'✓':'未'}　アー ${c.a?'✓':'未'}　→ ${st.set==='en'?'英語':'日本語'}の目標値を F1×${k[0].toFixed(2)}　F2×${k[1].toFixed(2)}${st.set==='en'?`　F3×${k[2].toFixed(2)}`:''} に調整${hitCap?'（上限に達しています。測り直しをおすすめします）':''}`:'補正なし（平均的な声道長で判定）';$('calBadge').textContent=on?'補正あり':'補正なし';$('calBadge').dataset.on=on?1:0}
 let curEl=null,curBtn=null;
 function status(t,bad){const el=curEl||$('status');el.textContent=t;el.style.color=bad?'var(--bad)':''}
 function recordMic(sec){const c=getCtx();return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(stream=>new Promise(res=>{const src=c.createMediaStreamSource(stream),sp=c.createScriptProcessor(4096,1,1),ch=[],total=Math.round(c.sampleRate*sec);let got=0;sp.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0);ch.push(new Float32Array(d));got+=d.length;let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];const lv=Math.min(100,Math.sqrt(s/d.length)*400)+'%';$('lvl').style.width=lv;$('calLvl').style.width=lv;const rem=Math.max(0,(sec-got/c.sampleRate)).toFixed(1);status(`録音中… あと${rem}秒`);if(curBtn)curBtn.textContent=`● 録音中 ${rem}秒`;if(got>=total){sp.onaudioprocess=null;sp.disconnect();src.disconnect();stream.getTracks().forEach(t=>t.stop());$('lvl').style.width='0';$('calLvl').style.width='0';const out=new Float32Array(got);let o=0;for(const q of ch){out.set(q,o);o+=q.length}res({x:out,sr:c.sampleRate})}};src.connect(sp);sp.connect(c.destination)}))}
@@ -189,41 +201,42 @@ function run(cb,o={}){const mic=st.mode==='mic',btn=o.btn||$('go'),label=btn.tex
 function advise(v,d){const a=[],T=0.35;
 if(d.d1>T)a.push('F1が高め＝口（顎）が開きすぎ・舌が低め。顎を少し閉じて。');else if(d.d1<-T)a.push('F1が低め＝口の開きが小さい・舌が高め。顎をもう少し下げて。');
 if(d.d2>T)a.push(v.rd?'F2が高め＝舌が前寄り、または唇の丸めが弱い。唇を丸めて前に出し、舌を奥へ。':'F2が高め＝舌が前寄り。舌を少し奥へ引いて。');else if(d.d2<-T)a.push(v.rd?'F2が低め＝唇を丸めすぎ・舌が奥寄り。丸めを少しゆるめて。':'F2が低め＝舌が奥寄り、または唇が丸まっている。舌を前へ、唇は平たく。');
-if(v.ipa==='ɝ'&&d.d3>0.5)a.push('F3が下がっていません＝r の響きが弱い。舌先を反らすか舌の中ほどを盛り上げて。');
+if(st.set==='en'&&v.ipa==='ɝ'&&d.d3>0.5)a.push('F3が下がっていません＝r の響きが弱い。舌先を反らすか舌の中ほどを盛り上げて。');
 if(!a.length)a.push('舌の位置・口の開きともに目標の範囲内です。');return a}
-function show(m,rec=true){const v=V[st.t],r=ref(v),d=dist(m,r),s=scoreOf(d.d);last=m;
-const ranked=V.map((u,i)=>({i,d:dist(m,ref(u)).d})).sort((p,q)=>p.d-q.d),nb=ranked[0];
+function show(m,rec=true){const V=VV(),v=cur(),r=ref(v),d=dist(m,r),s=scoreOf(d.d);last=m;
+const nb=V.map((u,i)=>({i,d:dist(m,ref(u)).d})).sort((p,q)=>p.d-q.d)[0];
 $('score').innerHTML=`${s}<small> / 100</small>`;$('score').style.color=s>=55?'var(--acc)':'var(--bad)';
 $('verdict').textContent=s>=80?'ほぼ狙いどおり':s>=55?'近い':s>=30?'ずれがあります':'別の母音に聞こえやすい';
-$('near').textContent=nb.i===st.t?`測定値に最も近い母音も /${v.ipa}/ です。`:`測定値に最も近いのは /${V[nb.i].ipa}/（${V[nb.i].w}）です。`;
+$('near').textContent=nb.i===T()?`測定値に最も近い母音も ${nm(v)} です。`:`測定値に最も近いのは ${nm(V[nb.i])}（${V[nb.i].w}）です。`;
 $('adv').innerHTML=advise(v,d).map(t=>`<li>${t}</li>`).join('');
-const row=(n,a,b)=>`<tr><td>${n}</td><td>${isNaN(a)?'—':Math.round(a)+' Hz'}</td><td>${Math.round(b)} Hz</td><td>${isNaN(a)?'—':((B(a)-B(b))>=0?'+':'')+(B(a)-B(b)).toFixed(2)+' Bark'}</td></tr>`;
+const row=(n,a,b)=>`<tr><td>${n}</td><td>${isNaN(a)?'—':Math.round(a)+' Hz'}</td><td>${isNaN(b)?'—':Math.round(b)+' Hz'}</td><td>${isNaN(a)||isNaN(b)?'—':((B(a)-B(b))>=0?'+':'')+(B(a)-B(b)).toFixed(2)+' Bark'}</td></tr>`;
 $('tbl').hidden=false;$('tbl').tBodies[0].innerHTML=row('F1',m.f1,r[0])+row('F2',m.f2,r[1])+row('F3',m.f3,r[2]);
-if(rec){const h=st.hist[v.ipa]=(st.hist[v.ipa]||[]);h.push({f1:Math.round(m.f1),f2:Math.round(m.f2),f3:isNaN(m.f3)?null:Math.round(m.f3),s,t:Date.now()});if(h.length>20)h.shift();save()}renderHist();draw()}
-function renderHist(){const h=st.hist[V[st.t].ipa]||[];$('hist').textContent=h.length?`/${V[st.t].ipa}/ の直近の点数：${h.slice(-8).map(o=>o.s).join(' → ')}`:''}
+if(rec){const h=st.hist[hk(v)]=(st.hist[hk(v)]||[]);h.push({f1:Math.round(m.f1),f2:Math.round(m.f2),f3:isNaN(m.f3)?null:Math.round(m.f3),s,t:Date.now()});if(h.length>20)h.shift();save()}renderHist();draw()}
+function renderHist(){const v=cur(),h=st.hist[hk(v)]||[];$('hist').textContent=h.length?`${nm(v)} の直近の点数：${h.slice(-8).map(o=>o.s).join(' → ')}`:''}
+function resetOut(){last=null;$('score').innerHTML='–<small> / 100</small>';$('score').style.color='';$('verdict').textContent='まだ測定していません';$('near').textContent=st.set==='en'?'選んだ母音を、単語（例: heed）か母音だけを1秒ほど伸ばして発音してください。':'選んだ母音を1秒ほど伸ばして発音してください（例：「アー」）。';$('adv').innerHTML='';$('tbl').hidden=true}
 const chart=$('chart');
-function draw(){const W=chart.clientWidth,H=chart.clientHeight;if(!W||!H)return;const pts=V.map(ref);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;const add=(f1,f2)=>{x0=Math.min(x0,B(f2));x1=Math.max(x1,B(f2));y0=Math.min(y0,B(f1));y1=Math.max(y1,B(f1))};pts.forEach(p=>add(p[0],p[1]));if(last)add(last.f1,last.f2);x0-=1;x1+=1;y0-=0.8;y1+=0.8;
-const pad=28,sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0)),ox=(W-sc*(x1-x0))/2,oy=(H-sc*(y1-y0))/2,X=f2=>ox+(x1-B(f2))*sc,Y=f1=>oy+(B(f1)-y0)*sc,tp=pts[st.t];
+function draw(){const W=chart.clientWidth,H=chart.clientHeight;if(!W||!H)return;const V=VV(),pts=V.map(ref);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;const add=(f1,f2)=>{x0=Math.min(x0,B(f2));x1=Math.max(x1,B(f2));y0=Math.min(y0,B(f1));y1=Math.max(y1,B(f1))};pts.forEach(p=>add(p[0],p[1]));if(last)add(last.f1,last.f2);x0-=1;x1+=1;y0-=0.8;y1+=0.8;
+const pad=28,sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0)),ox=(W-sc*(x1-x0))/2,oy=(H-sc*(y1-y0))/2,X=f2=>ox+(x1-B(f2))*sc,Y=f1=>oy+(B(f1)-y0)*sc,tp=pts[T()];
 let g=`<text x="10" y="18" font-size="12" fill="var(--mute)">狭い（F1低）</text><text x="10" y="${H-10}" font-size="12" fill="var(--mute)">広い（F1高）</text><text x="${W-10}" y="18" font-size="12" fill="var(--mute)" text-anchor="end">← 前舌 ｜ 後舌 →</text>`;
 g+=`<circle cx="${X(tp[1])}" cy="${Y(tp[0])}" r="${sc}" fill="var(--acc)" fill-opacity=".08" stroke="var(--acc)" stroke-opacity=".35" stroke-dasharray="4 4"/><circle cx="${X(tp[1])}" cy="${Y(tp[0])}" r="${sc*0.5}" fill="var(--acc)" fill-opacity=".12" stroke="var(--acc)" stroke-opacity=".5"/>`;
-(st.hist[V[st.t].ipa]||[]).slice(-10,last?-1:undefined).forEach(o=>{g+=`<circle cx="${X(o.f2)}" cy="${Y(o.f1)}" r="4" fill="none" stroke="var(--acc)" stroke-opacity=".5" stroke-width="1.5"/>`});
-pts.forEach((p,i)=>{const on=i===st.t;g+=`<text x="${X(p[1])}" y="${Y(p[0])+7}" text-anchor="middle" font-size="${on?24:19}" font-weight="${on?700:400}" fill="${on?'var(--acc)':'var(--mute)'}" font-family="Inter,sans-serif">${V[i].ipa}</text>`});
+(st.hist[hk(cur())]||[]).slice(-10,last?-1:undefined).forEach(o=>{g+=`<circle cx="${X(o.f2)}" cy="${Y(o.f1)}" r="4" fill="none" stroke="var(--acc)" stroke-opacity=".5" stroke-width="1.5"/>`});
+pts.forEach((p,i)=>{const on=i===T();g+=`<text x="${X(p[1])}" y="${Y(p[0])+7}" text-anchor="middle" font-size="${on?24:19}" font-weight="${on?700:400}" fill="${on?'var(--acc)':'var(--mute)'}" font-family="Inter,'Hiragino Sans',sans-serif">${V[i].lab}</text>`});
 if(last){const lx=X(last.f2),ly=Y(last.f1);g+=`<line x1="${lx}" y1="${ly}" x2="${X(tp[1])}" y2="${Y(tp[0])}" stroke="var(--ink)" stroke-opacity=".5" stroke-dasharray="3 3"/><circle cx="${lx}" cy="${ly}" r="8" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>${W>420?`<text x="${lx+12}" y="${ly-10}" font-size="13" fill="var(--ink)" font-weight="600">あなた</text>`:''}`}
 chart.innerHTML=g}
 const ro=new ResizeObserver(draw);ro.observe(chart);
-$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.t=+b.dataset.i;last=null;save();renderChips();renderHist();draw()});
+$('setSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.s===st.set)return;st.set=b.dataset.s;save();resetOut();renderChips();renderSegs();renderHist();draw();status('')});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.ti[st.set]=+b.dataset.i;save();resetOut();renderChips();renderHist();draw()});
 $('modeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.mode=b.dataset.m;save();renderSegs();if(st.mode==='mic'&&inFrame)status('この表示環境ではマイクが拒否される可能性があります。だめな場合は「録音ファイル」を使ってください。')});
-$('voiceSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.voice=b.dataset.v;last=null;save();renderSegs();draw()});
+$('voiceSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.voice=b.dataset.v;save();resetOut();renderSegs();draw()});
 $('go').addEventListener('click',()=>run(show));
-$('say').addEventListener('click',()=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(V[st.t].w+'. '+V[st.t].ex.split(',')[0]);u.lang='en-US';u.rate=0.8;speechSynthesis.speak(u)}catch(e){status('この環境では読み上げが使えません',true)}});
-const clamp=k=>Math.min(1.3,Math.max(0.8,k));
-function calib(which){const btn=$(which==='i'?'calI':'calA');run(m=>{const c=st.cal[st.voice]=st.cal[st.voice]||{},base=st.voice,ri=V[0][base],ra=V[4][base];c[which]={f1:m.f1,f2:m.f2,f3:m.f3};let hit=false;const cl=k=>{const r=clamp(k);if(r!==k)hit=true;return r};const k1=[];if(c.i)k1.push(c.i.f1/ri[0]);if(c.a)k1.push(c.a.f1/ra[0]);c.k1=cl(k1.reduce((p,q)=>p+q,0)/k1.length);if(c.i){c.k2=cl(c.i.f2/ri[1]);c.k3=(c.i.f3==null||isNaN(c.i.f3))?c.k2:cl(c.i.f3/ri[2])}save();renderSegs();if(last)show(last,false);else draw();
-return `「${which==='i'?'イー':'アー'}」で補正しました（F1 ${Math.round(m.f1)} Hz, F2 ${Math.round(m.f2)} Hz）。${c.i&&c.a?'補正完了。':c.i?'次は「アー」も測るとF1の補正が安定します。':'次は「イー」を測ってください（F2・F3はイーで補正します）。'}${hit?'　※補正値が上限に達しました。測り直しをおすすめします。':''}${last?'　表示中の点数も補正後の値に更新しました。':''}`},{el:$('calStatus'),btn})}
+$('say').addEventListener('click',()=>{try{const v=cur();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(st.set==='en'?v.w+'. '+v.ex.split(',')[0]:v.say);u.lang=S().lang;u.rate=0.8;speechSynthesis.speak(u)}catch(e){status('この環境では読み上げが使えません',true)}});
+function calib(which){const btn=$(which==='i'?'calI':'calA');run(m=>{const c=st.cal[st.voice]=st.cal[st.voice]||{};c[which]={f1:m.f1,f2:m.f2,f3:m.f3};delete c.k1;delete c.k2;delete c.k3;save();renderSegs();if(last)show(last,false);else draw();
+return `「${which==='i'?'イー':'アー'}」で補正しました（F1 ${Math.round(m.f1)} Hz, F2 ${Math.round(m.f2)} Hz）。${c.i&&c.a?'補正完了。英語・日本語の両方に使われます。':c.i?'次は「アー」も測るとF1の補正が安定します。':'次は「イー」を測ってください（F2・F3はイーで補正します）。'}${hitCap?'　※補正値が上限に達しました。測り直しをおすすめします。':''}${last?'　表示中の点数も補正後の値に更新しました。':''}`},{el:$('calStatus'),btn})}
 $('calI').addEventListener('click',()=>calib('i'));$('calA').addEventListener('click',()=>calib('a'));
 $('calReset').addEventListener('click',()=>{delete st.cal[st.voice];save();renderSegs();if(last)show(last,false);else draw();curEl=$('calStatus');status('補正を消しました');curEl=null});
 $('calBadge').addEventListener('click',e=>{e.preventDefault();$('calBox').open=true;$('calBox').scrollIntoView({behavior:'smooth',block:'start'})});
 $('clearHist').addEventListener('click',()=>{st.hist={};save();renderHist();draw()});
-renderChips();renderSegs();renderHist();draw();
+resetOut();renderChips();renderSegs();renderHist();draw();
 })();
 </script>
 </body>
